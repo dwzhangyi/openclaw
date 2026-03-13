@@ -1,5 +1,5 @@
 import HOST_ENV_SECURITY_POLICY_JSON from "./host-env-security-policy.json" with { type: "json" };
-import { markOpenClawExecEnv } from "./openclaw-exec-env.js";
+import { markOpenClawChildCommandEnv, markOpenClawCliEnv } from "./openclaw-exec-env.js";
 
 const PORTABLE_ENV_VAR_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -84,10 +84,13 @@ export function sanitizeHostExecEnv(params?: {
   baseEnv?: Record<string, string | undefined>;
   overrides?: Record<string, string> | null;
   blockPathOverrides?: boolean;
+  includeNoDna?: boolean;
 }): Record<string, string> {
   const baseEnv = params?.baseEnv ?? process.env;
   const overrides = params?.overrides ?? undefined;
   const blockPathOverrides = params?.blockPathOverrides ?? true;
+  const markExecEnv =
+    params?.includeNoDna === false ? markOpenClawCliEnv : markOpenClawChildCommandEnv;
 
   const merged: Record<string, string> = {};
   for (const [rawKey, value] of Object.entries(baseEnv)) {
@@ -102,7 +105,7 @@ export function sanitizeHostExecEnv(params?: {
   }
 
   if (!overrides) {
-    return markOpenClawExecEnv(merged);
+    return markExecEnv(merged);
   }
 
   for (const [rawKey, value] of Object.entries(overrides)) {
@@ -125,7 +128,7 @@ export function sanitizeHostExecEnv(params?: {
     merged[key] = value;
   }
 
-  return markOpenClawExecEnv(merged);
+  return markExecEnv(merged);
 }
 
 export function sanitizeSystemRunEnvOverrides(params?: {
