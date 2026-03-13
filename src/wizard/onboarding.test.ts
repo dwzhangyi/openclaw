@@ -64,6 +64,7 @@ const logConfigUpdated = vi.hoisted(() => vi.fn(() => {}));
 const setupInternalHooks = vi.hoisted(() => vi.fn(async (cfg) => cfg));
 
 const setupChannels = vi.hoisted(() => vi.fn(async (cfg) => cfg));
+const setupSearch = vi.hoisted(() => vi.fn(async (cfg) => cfg));
 const setupSkills = vi.hoisted(() => vi.fn(async (cfg) => cfg));
 const healthCommand = vi.hoisted(() => vi.fn(async () => {}));
 const ensureWorkspaceAndSessions = vi.hoisted(() => vi.fn(async () => {}));
@@ -91,6 +92,10 @@ const probeGatewayReachable = vi.hoisted(() => vi.fn(async () => ({ ok: true }))
 
 vi.mock("../commands/onboard-channels.js", () => ({
   setupChannels,
+}));
+
+vi.mock("../commands/onboard-search.js", () => ({
+  setupSearch,
 }));
 
 vi.mock("../commands/onboard-skills.js", () => ({

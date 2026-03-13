@@ -182,6 +182,8 @@ export async function configureGatewayForOnboarding(
   let gatewayToken: string | undefined;
   let gatewayTokenInput: SecretInput | undefined;
   if (authMode === "token") {
+    const { promptSecretRefForOnboarding, resolveSecretInputModeForEnvSelection } =
+      await import("../commands/auth-choice.apply-helpers.js");
     const quickstartTokenString = normalizeSecretInputString(quickstartGateway.token);
     const quickstartTokenRef = resolveSecretInputRef({
       value: quickstartGateway.token,

@@ -34,6 +34,9 @@ vi.mock("../commands/auth-choice.apply-helpers.js", () => ({
         provider: "default",
         id: params.preferredEnvVar ?? "OPENCLAW_GATEWAY_PASSWORD",
       },
+      resolvedValue: params.preferredEnvVar
+        ? (process.env[params.preferredEnvVar] ?? "")
+        : undefined,
     }),
   ),
 }));
