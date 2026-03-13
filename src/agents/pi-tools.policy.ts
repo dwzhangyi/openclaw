@@ -293,7 +293,7 @@ function resolveDirectToolPolicyFromConfig(params: {
     senderUsername: params.senderUsername,
     senderE164: params.senderE164,
   });
-  if (senderPolicy) {
+  if (senderPolicy && pickSandboxToolPolicy(senderPolicy)) {
     return senderPolicy;
   }
   if (directEntry?.tools) {
@@ -306,7 +306,10 @@ function resolveDirectToolPolicyFromConfig(params: {
     senderUsername: params.senderUsername,
     senderE164: params.senderE164,
   });
-  return wildcardSenderPolicy ?? wildcardEntry?.tools;
+  if (wildcardSenderPolicy && pickSandboxToolPolicy(wildcardSenderPolicy)) {
+    return wildcardSenderPolicy;
+  }
+  return wildcardEntry?.tools;
 }
 
 function resolveProviderToolPolicy(params: {
