@@ -124,6 +124,24 @@ describe("sanitizeHostExecEnv", () => {
     expect(env[" BAD KEY"]).toBeUndefined();
     expect(env["NOT-PORTABLE"]).toBeUndefined();
   });
+
+  it("strips inherited NO_DNA when includeNoDna is false", () => {
+    const env = sanitizeHostExecEnv({
+      baseEnv: {
+        NO_DNA: NO_DNA_ENV_VALUE,
+        PATH: "/usr/bin:/bin",
+      },
+      includeNoDna: false,
+      overrides: {
+        no_dna: "override",
+      },
+    });
+
+    expect(env.OPENCLAW_CLI).toBe(OPENCLAW_CLI_ENV_VALUE);
+    expect(env.NO_DNA).toBeUndefined();
+    expect(env.no_dna).toBeUndefined();
+    expect(env.PATH).toBe("/usr/bin:/bin");
+  });
 });
 
 describe("isDangerousHostEnvOverrideVarName", () => {

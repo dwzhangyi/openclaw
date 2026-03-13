@@ -1,5 +1,9 @@
 import HOST_ENV_SECURITY_POLICY_JSON from "./host-env-security-policy.json" with { type: "json" };
-import { markOpenClawChildCommandEnv, markOpenClawCliEnv } from "./openclaw-exec-env.js";
+import {
+  markOpenClawChildCommandEnv,
+  markOpenClawCliEnv,
+  NO_DNA_ENV_VAR,
+} from "./openclaw-exec-env.js";
 
 const PORTABLE_ENV_VAR_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -101,6 +105,9 @@ export function sanitizeHostExecEnv(params?: {
     if (!key || isDangerousHostEnvVarName(key)) {
       continue;
     }
+    if (params?.includeNoDna === false && key.toUpperCase() === NO_DNA_ENV_VAR) {
+      continue;
+    }
     merged[key] = value;
   }
 
@@ -117,6 +124,9 @@ export function sanitizeHostExecEnv(params?: {
       continue;
     }
     const upper = key.toUpperCase();
+    if (params?.includeNoDna === false && upper === NO_DNA_ENV_VAR) {
+      continue;
+    }
     // PATH is part of the security boundary (command resolution + safe-bin checks). Never allow
     // request-scoped PATH overrides from agents/gateways.
     if (blockPathOverrides && upper === "PATH") {
