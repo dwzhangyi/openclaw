@@ -192,14 +192,14 @@ function resolveToolScopeContextFromSessionKey(sessionKey?: string | null): {
   let kind = body[1];
   let accountId: string | undefined;
   let rest = body.slice(2);
-  if (kinds.has(channel)) {
-    kind = channel;
-    channel = "";
-    rest = body.slice(1);
-  } else if (!kinds.has(kind) && body.length >= 4 && kinds.has(body[2])) {
+  if (body.length >= 4 && kinds.has(body[2])) {
     accountId = normalizeAccountId(body[1]);
     kind = body[2];
     rest = body.slice(3);
+  } else if (kinds.has(channel)) {
+    kind = channel;
+    channel = "";
+    rest = body.slice(1);
   }
   if (!kinds.has(kind)) {
     return {};
