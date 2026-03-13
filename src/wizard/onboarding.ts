@@ -22,15 +22,15 @@ import type { QuickstartGatewayDefaults, WizardFlow } from "./onboarding.types.j
 import { WizardCancelledError, type WizardPrompter } from "./prompts.js";
 
 function normalizeCliLocale(value: string | undefined): "en" | "zh-CN" | undefined {
-  const normalized = value?.trim();
+  const normalized = value?.trim().replace(/_/g, "-").split(".")[0]?.toLowerCase();
   if (!normalized) {
     return undefined;
   }
-  if (normalized === "en") {
-    return "en";
-  }
-  if (normalized === "zh-CN") {
+  if (normalized === "zh-cn" || normalized === "zh-hans") {
     return "zh-CN";
+  }
+  if (normalized === "en" || normalized.startsWith("en-")) {
+    return "en";
   }
   return undefined;
 }
@@ -48,7 +48,7 @@ async function promptCliLocaleSelection(params: {
   const configured = normalizeCliLocale(params.baseConfig.cli?.locale);
   if (configured) {
     process.env.OPENCLAW_LOCALE = configured;
-    return undefined;
+    return configured;
   }
 
   const langDetected = resolveCliLocale({ LANG: process.env.LANG });

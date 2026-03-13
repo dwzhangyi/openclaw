@@ -454,6 +454,122 @@ describe("runOnboardingWizard", () => {
     expect(wroteZhLocale).toBe(true);
   });
 
+  it("normalizes OPENCLAW_LOCALE and skips language prompt", async () => {
+    const previousLocale = process.env.OPENCLAW_LOCALE;
+    const previousLang = process.env.LANG;
+    process.env.OPENCLAW_LOCALE = "zh_CN.UTF-8";
+    process.env.LANG = "en_US.UTF-8";
+
+    const seenMessages: string[] = [];
+    const select = vi.fn(async (params: WizardSelectParams<unknown>) => {
+      seenMessages.push(params.message);
+      return "quickstart";
+    }) as unknown as WizardPrompter["select"];
+    const prompter = buildWizardPrompter({ select });
+    const runtime = createRuntime();
+
+    try {
+      await runOnboardingWizard(
+        {
+          acceptRisk: true,
+          authChoice: "skip",
+          installDaemon: false,
+          skipProviders: true,
+          skipSkills: true,
+          skipHealth: true,
+          skipUi: true,
+        },
+        runtime,
+        prompter,
+      );
+      expect(process.env.OPENCLAW_LOCALE).toBe("zh-CN");
+    } finally {
+      if (previousLocale === undefined) {
+        delete process.env.OPENCLAW_LOCALE;
+      } else {
+        process.env.OPENCLAW_LOCALE = previousLocale;
+      }
+      if (previousLang === undefined) {
+        delete process.env.LANG;
+      } else {
+        process.env.LANG = previousLang;
+      }
+    }
+
+    expect(seenMessages).not.toContain("Language / 语言");
+    expect(seenMessages).not.toContain("语言 / Language");
+  });
+
+  it("preserves configured locale when config is reset", async () => {
+    const previousLocale = process.env.OPENCLAW_LOCALE;
+    delete process.env.OPENCLAW_LOCALE;
+    writeConfigFile.mockClear();
+
+    readConfigFileSnapshot.mockResolvedValueOnce({
+      path: "/tmp/.openclaw/openclaw.json",
+      exists: true,
+      raw: "{}",
+      parsed: {},
+      resolved: {},
+      valid: true,
+      config: {
+        cli: {
+          locale: "zh-CN",
+        },
+        agents: {
+          defaults: {
+            workspace: "/tmp/openclaw-workspace",
+          },
+        },
+      },
+      issues: [],
+      warnings: [],
+      legacyIssues: [],
+    });
+
+    const seenMessages: string[] = [];
+    const select = vi.fn(async (params: WizardSelectParams<unknown>) => {
+      seenMessages.push(params.message);
+      if (params.message === "Config handling" || params.message === "如何处理现有配置") {
+        return "reset";
+      }
+      if (params.message === "Reset scope" || params.message === "重置范围") {
+        return "config";
+      }
+      return "quickstart";
+    }) as unknown as WizardPrompter["select"];
+    const prompter = buildWizardPrompter({ select });
+    const runtime = createRuntime({ throwsOnExit: true });
+
+    await runOnboardingWizard(
+      {
+        acceptRisk: true,
+        flow: "quickstart",
+        authChoice: "skip",
+        installDaemon: false,
+        skipProviders: true,
+        skipSkills: true,
+        skipHealth: true,
+        skipUi: true,
+      },
+      runtime,
+      prompter,
+    );
+
+    expect(seenMessages).not.toContain("Language / 语言");
+    expect(seenMessages).not.toContain("语言 / Language");
+    const wroteZhLocale = (writeConfigFile.mock.calls as Array<[Record<string, unknown>?]>).some(
+      (call) => (call[0]?.cli as { locale?: string } | undefined)?.locale === "zh-CN",
+    );
+    expect(wroteZhLocale).toBe(true);
+
+    if (previousLocale === undefined) {
+      delete process.env.OPENCLAW_LOCALE;
+    } else {
+      process.env.OPENCLAW_LOCALE = previousLocale;
+    }
+  });
+
   it("persists selected locale even when config is reset", async () => {
     const previousLocale = process.env.OPENCLAW_LOCALE;
     delete process.env.OPENCLAW_LOCALE;
@@ -482,10 +598,10 @@ describe("runOnboardingWizard", () => {
       if (params.message === "Language / 语言") {
         return "zh-CN";
       }
-      if (params.message === "Config handling") {
+      if (params.message === "Config handling" || params.message === "如何处理现有配置") {
         return "reset";
       }
-      if (params.message === "Reset scope") {
+      if (params.message === "Reset scope" || params.message === "重置范围") {
         return "config";
       }
       return "quickstart";
