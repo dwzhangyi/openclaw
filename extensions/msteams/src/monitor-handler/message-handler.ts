@@ -166,12 +166,15 @@ export function createMSTeamsMessageHandler(deps: MSTeamsMessageHandlerDeps) {
         ? (msteamsCfg.groupPolicy ?? defaultGroupPolicy ?? "allowlist")
         : "disabled";
     const effectiveGroupAllowFrom = resolvedAllowFromLists.effectiveGroupAllowFrom;
-    const teamId = activity.channelData?.team?.id;
+    const teamRuntimeId = activity.channelData?.team?.id;
+    const graphTeamId = activity.channelData?.team?.aadGroupId;
+    const teamId = graphTeamId ?? teamRuntimeId;
     const teamName = activity.channelData?.team?.name;
     const channelName = activity.channelData?.channel?.name;
     const channelGate = resolveMSTeamsRouteConfig({
       cfg: msteamsCfg,
-      teamId,
+      teamId: teamRuntimeId ?? graphTeamId,
+      alternateTeamIds: teamRuntimeId && graphTeamId ? [graphTeamId] : [],
       teamName,
       conversationId,
       channelName,
@@ -450,6 +453,7 @@ export function createMSTeamsMessageHandler(deps: MSTeamsMessageHandlerDeps) {
       conversationType,
       conversationId,
       conversationMessageId: conversationMessageId ?? undefined,
+      conversationTenantId: conversation?.tenantId ?? undefined,
       activity: {
         id: activity.id,
         replyToId: activity.replyToId,
@@ -524,8 +528,18 @@ export function createMSTeamsMessageHandler(deps: MSTeamsMessageHandlerDeps) {
       Provider: "msteams" as const,
       Surface: "msteams" as const,
       MessageSid: activity.id,
+      ReplyToId: activity.replyToId ?? undefined,
       Timestamp: timestamp?.getTime() ?? Date.now(),
       WasMentioned: isDirectMessage || params.wasMentioned || params.implicitMention,
+      NativeChannelId: activity.channelData?.channel?.id ?? undefined,
+      ProviderMetadata: {
+        conversationType,
+        tenantId: conversation?.tenantId,
+        teamId,
+        teamRuntimeId,
+        teamName,
+        channelId: activity.channelData?.channel?.id,
+      },
       CommandAuthorized: commandAuthorized,
       OriginatingChannel: "msteams" as const,
       OriginatingTo: teamsTo,
