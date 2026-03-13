@@ -1,8 +1,10 @@
 import { getChannelDock } from "../channels/dock.js";
 import { DEFAULT_SUBAGENT_MAX_SPAWN_DEPTH } from "../config/agent-limits.js";
 import type { OpenClawConfig } from "../config/config.js";
-import { resolveChannelGroupToolsPolicy } from "../config/group-policy.js";
+import { resolveChannelGroupToolsPolicy, resolveToolsBySender } from "../config/group-policy.js";
 import type { AgentToolsConfig } from "../config/types.tools.js";
+import { resolveAccountEntry } from "../routing/account-lookup.js";
+import { normalizeAccountId } from "../routing/session-key.js";
 import { normalizeAgentId } from "../routing/session-key.js";
 import { resolveThreadParentSessionKey } from "../sessions/session-key-utils.js";
 import { normalizeMessageChannel } from "../utils/message-channel.js";
@@ -166,9 +168,11 @@ function normalizeProviderKey(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function resolveGroupContextFromSessionKey(sessionKey?: string | null): {
+function resolveToolScopeContextFromSessionKey(sessionKey?: string | null): {
   channel?: string;
+  accountId?: string;
   groupId?: string;
+  directId?: string;
 } {
   const raw = (sessionKey ?? "").trim();
   if (!raw) {
@@ -180,18 +184,135 @@ function resolveGroupContextFromSessionKey(sessionKey?: string | null): {
   if (body[0] === "subagent") {
     body = body.slice(1);
   }
-  if (body.length < 3) {
+  if (body.length < 2) {
     return {};
   }
-  const [channel, kind, ...rest] = body;
-  if (kind !== "group" && kind !== "channel") {
+  const kinds = new Set(["group", "channel", "direct", "dm"]);
+  let channel = body[0];
+  let kind = body[1];
+  let accountId: string | undefined;
+  let rest = body.slice(2);
+  if (body.length >= 4 && kinds.has(body[2])) {
+    accountId = normalizeAccountId(body[1]);
+    kind = body[2];
+    rest = body.slice(3);
+  } else if (kinds.has(channel)) {
+    kind = channel;
+    channel = "";
+    rest = body.slice(1);
+  }
+  if (!kinds.has(kind)) {
     return {};
   }
-  const groupId = rest.join(":").trim();
-  if (!groupId) {
+  const scopeId = rest.join(":").trim();
+  if (!scopeId) {
     return {};
   }
-  return { channel: channel.trim().toLowerCase(), groupId };
+  return kind === "group" || kind === "channel"
+    ? { channel: channel.trim().toLowerCase(), accountId, groupId: scopeId }
+    : { channel: channel.trim().toLowerCase(), accountId, directId: scopeId };
+}
+
+type DirectToolPolicyConfig = {
+  allow?: string[];
+  alsoAllow?: string[];
+  deny?: string[];
+};
+
+type DirectToolPolicyBySenderConfig = Record<string, DirectToolPolicyConfig>;
+
+type DirectToolPolicyEntry = {
+  tools?: DirectToolPolicyConfig;
+  toolsBySender?: DirectToolPolicyBySenderConfig;
+};
+
+function resolveDirectToolPolicyEntries(
+  entries: Record<string, DirectToolPolicyEntry> | undefined,
+  directId: string,
+): {
+  direct?: DirectToolPolicyEntry;
+  wildcard?: DirectToolPolicyEntry;
+} {
+  if (!entries) {
+    return {};
+  }
+  const direct = entries[directId];
+  if (direct) {
+    return { direct, wildcard: entries["*"] };
+  }
+  const lowered = directId.toLowerCase();
+  const matchKey = Object.keys(entries).find((key) => key !== "*" && key.toLowerCase() === lowered);
+  if (matchKey) {
+    return { direct: entries[matchKey], wildcard: entries["*"] };
+  }
+  return { wildcard: entries["*"] };
+}
+
+function resolveDirectToolPolicyFromConfig(params: {
+  config: OpenClawConfig;
+  channel: string;
+  directId: string;
+  accountId?: string | null;
+  senderId?: string | null;
+  senderName?: string | null;
+  senderUsername?: string | null;
+  senderE164?: string | null;
+}): DirectToolPolicyConfig | undefined {
+  const channelConfig = params.config.channels?.[params.channel] as
+    | {
+        accounts?: Record<string, { dms?: Record<string, DirectToolPolicyEntry> }>;
+        dms?: Record<string, DirectToolPolicyEntry>;
+      }
+    | undefined;
+  if (!channelConfig) {
+    return undefined;
+  }
+  const accountEntry = resolveAccountEntry(
+    channelConfig.accounts,
+    normalizeAccountId(params.accountId),
+  ) as { dms?: Record<string, DirectToolPolicyEntry> } | undefined;
+  const hasAccountScopedDms =
+    accountEntry !== undefined && Object.prototype.hasOwnProperty.call(accountEntry, "dms");
+  const scopedEntries = hasAccountScopedDms
+    ? resolveDirectToolPolicyEntries(accountEntry?.dms, params.directId)
+    : resolveDirectToolPolicyEntries(channelConfig.dms, params.directId);
+  const directEntry = scopedEntries.direct;
+  const wildcardEntry = scopedEntries.wildcard;
+  if (!directEntry && !wildcardEntry) {
+    return undefined;
+  }
+  // Precedence is:
+  // 1. sender-specific override on the exact DM entry
+  // 2. exact DM entry tools
+  // 3. sender-specific override on the wildcard DM entry
+  // 4. wildcard DM entry tools
+  const senderPolicy = resolveToolsBySender({
+    toolsBySender: directEntry?.toolsBySender,
+    senderId: params.senderId,
+    senderName: params.senderName,
+    senderUsername: params.senderUsername,
+    senderE164: params.senderE164,
+  });
+  if (senderPolicy && pickSandboxToolPolicy(senderPolicy)) {
+    return senderPolicy;
+  }
+  if (directEntry?.tools && pickSandboxToolPolicy(directEntry.tools)) {
+    return directEntry.tools;
+  }
+  const wildcardSenderPolicy = resolveToolsBySender({
+    toolsBySender: wildcardEntry?.toolsBySender,
+    senderId: params.senderId,
+    senderName: params.senderName,
+    senderUsername: params.senderUsername,
+    senderE164: params.senderE164,
+  });
+  if (wildcardSenderPolicy && pickSandboxToolPolicy(wildcardSenderPolicy)) {
+    return wildcardSenderPolicy;
+  }
+  if (wildcardEntry?.tools && pickSandboxToolPolicy(wildcardEntry.tools)) {
+    return wildcardEntry.tools;
+  }
+  return undefined;
 }
 
 function resolveProviderToolPolicy(params: {
@@ -339,15 +460,31 @@ export function resolveGroupToolPolicy(params: {
   if (!params.config) {
     return undefined;
   }
-  const sessionContext = resolveGroupContextFromSessionKey(params.sessionKey);
-  const spawnedContext = resolveGroupContextFromSessionKey(params.spawnedBy);
+  const sessionContext = resolveToolScopeContextFromSessionKey(params.sessionKey);
+  const spawnedContext = resolveToolScopeContextFromSessionKey(params.spawnedBy);
   const groupId = params.groupId ?? sessionContext.groupId ?? spawnedContext.groupId;
-  if (!groupId) {
-    return undefined;
-  }
   const channelRaw = params.messageProvider ?? sessionContext.channel ?? spawnedContext.channel;
+  const accountId = params.accountId ?? sessionContext.accountId ?? spawnedContext.accountId;
   const channel = normalizeMessageChannel(channelRaw);
   if (!channel) {
+    return undefined;
+  }
+  const directId = sessionContext.directId ?? spawnedContext.directId;
+  if (!groupId && directId) {
+    return pickSandboxToolPolicy(
+      resolveDirectToolPolicyFromConfig({
+        config: params.config,
+        channel,
+        directId,
+        accountId,
+        senderId: params.senderId ?? directId,
+        senderName: params.senderName,
+        senderUsername: params.senderUsername,
+        senderE164: params.senderE164,
+      }),
+    );
+  }
+  if (!groupId) {
     return undefined;
   }
   let dock;
@@ -362,7 +499,7 @@ export function resolveGroupToolPolicy(params: {
       groupId,
       groupChannel: params.groupChannel,
       groupSpace: params.groupSpace,
-      accountId: params.accountId,
+      accountId,
       senderId: params.senderId,
       senderName: params.senderName,
       senderUsername: params.senderUsername,
@@ -372,7 +509,7 @@ export function resolveGroupToolPolicy(params: {
       cfg: params.config,
       channel,
       groupId,
-      accountId: params.accountId,
+      accountId,
       senderId: params.senderId,
       senderName: params.senderName,
       senderUsername: params.senderUsername,
