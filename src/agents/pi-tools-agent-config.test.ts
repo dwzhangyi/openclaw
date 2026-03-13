@@ -742,6 +742,35 @@ describe("Agent-specific tool filtering", () => {
     expect(ownerNames).not.toContain("exec");
   });
 
+  it("should not treat empty group toolsBySender override as valid and fall through to group tools", () => {
+    const cfg: OpenClawConfig = {
+      channels: {
+        feishu: {
+          groups: {
+            "*": {
+              tools: { allow: ["read"] },
+              toolsBySender: {
+                "id:ou-owner": {},
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const ownerTools = createOpenClawCodingTools({
+      config: cfg,
+      sessionKey: "agent:main:feishu:group:general",
+      messageProvider: "feishu",
+      senderId: "ou-owner",
+      workspaceDir: "/tmp/test-feishu-group-empty-sender-override",
+      agentDir: "/tmp/agent-feishu-group-empty-sender",
+    });
+    const ownerNames = ownerTools.map((t) => t.name);
+    expect(ownerNames).toContain("read");
+    expect(ownerNames).not.toContain("exec");
+  });
+
   it("should not let default sender policy override group tools", () => {
     const cfg: OpenClawConfig = {
       channels: {
