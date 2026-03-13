@@ -146,13 +146,6 @@ function normalizeErrorMessage(err: unknown): string {
   return String(err);
 }
 
-function appendBrowserToolModelHint(message: string): string {
-  if (message.includes(BROWSER_TOOL_MODEL_HINT)) {
-    return message;
-  }
-  return `${message} ${BROWSER_TOOL_MODEL_HINT}`;
-}
-
 async function discardResponseBody(res: Response): Promise<void> {
   try {
     await res.body?.cancel();
@@ -163,33 +156,29 @@ async function discardResponseBody(res: Response): Promise<void> {
 
 function enhanceDispatcherPathError(url: string, err: unknown): Error {
   const msg = normalizeErrorMessage(err);
-  const suffix = `${resolveBrowserFetchOperatorHint(url)} ${BROWSER_TOOL_MODEL_HINT}`;
+  const hint = resolveBrowserFetchOperatorHint(url);
   const normalized = msg.endsWith(".") ? msg : `${msg}.`;
-  return new Error(`${normalized} ${suffix}`, err instanceof Error ? { cause: err } : undefined);
+  return new Error(`${normalized} ${hint}`, err instanceof Error ? { cause: err } : undefined);
 }
 
 function enhanceBrowserFetchError(url: string, err: unknown, timeoutMs: number): Error {
-  const operatorHint = resolveBrowserFetchOperatorHint(url);
+  const isLocal = !isAbsoluteHttp(url);
   const msg = String(err);
   const msgLower = msg.toLowerCase();
-  const looksLikeTimeout =
-    msgLower.includes("timed out") ||
-    msgLower.includes("timeout") ||
-    msgLower.includes("aborted") ||
-    msgLower.includes("abort") ||
-    msgLower.includes("aborterror");
+  const looksLikeTimeout = msgLower.includes("timed out") || msgLower.includes("timeout");
+  const looksLikeAbort =
+    msgLower.includes("aborterror") || msgLower.includes("aborted") || msgLower.includes("abort");
   if (looksLikeTimeout) {
-    return new Error(
-      appendBrowserToolModelHint(
-        `Can't reach the OpenClaw browser control service (timed out after ${timeoutMs}ms). ${operatorHint}`,
-      ),
-    );
+    return new Error(`Browser control service request timed out after ${timeoutMs}ms.`);
   }
-  return new Error(
-    appendBrowserToolModelHint(
-      `Can't reach the OpenClaw browser control service. ${operatorHint} (${msg})`,
-    ),
-  );
+  if (looksLikeAbort) {
+    return new Error("Browser control service request was cancelled.");
+  }
+  // Persistent connection failures: include an actionable hint.
+  const hint = isLocal
+    ? `Restart the OpenClaw gateway (OpenClaw.app menubar, or \`${formatCliCommand("openclaw gateway")}\`).`
+    : "If this is a sandboxed session, ensure the sandbox browser is running.";
+  return new Error(`Can't reach the OpenClaw browser control service. ${hint} (${msg})`);
 }
 
 async function fetchHttpJson<T>(
