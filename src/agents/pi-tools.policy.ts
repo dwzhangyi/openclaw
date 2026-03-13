@@ -268,10 +268,11 @@ function resolveDirectToolPolicyFromConfig(params: {
     channelConfig.accounts,
     normalizeAccountId(params.accountId),
   ) as { dms?: Record<string, DirectToolPolicyEntry> } | undefined;
-  const scopedEntries =
-    Object.keys(accountEntry?.dms ?? {}).length > 0
-      ? resolveDirectToolPolicyEntries(accountEntry?.dms, params.directId)
-      : resolveDirectToolPolicyEntries(channelConfig.dms, params.directId);
+  const hasAccountScopedDms =
+    accountEntry !== undefined && Object.prototype.hasOwnProperty.call(accountEntry, "dms");
+  const scopedEntries = hasAccountScopedDms
+    ? resolveDirectToolPolicyEntries(accountEntry?.dms, params.directId)
+    : resolveDirectToolPolicyEntries(channelConfig.dms, params.directId);
   const directEntry = scopedEntries.direct;
   const wildcardEntry = scopedEntries.wildcard;
   if (!directEntry && !wildcardEntry) {
