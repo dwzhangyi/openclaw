@@ -170,6 +170,7 @@ function normalizeProviderKey(value: string): string {
 
 function resolveToolScopeContextFromSessionKey(sessionKey?: string | null): {
   channel?: string;
+  accountId?: string;
   groupId?: string;
   directId?: string;
 } {
@@ -189,12 +190,14 @@ function resolveToolScopeContextFromSessionKey(sessionKey?: string | null): {
   const kinds = new Set(["group", "channel", "direct", "dm"]);
   let channel = body[0];
   let kind = body[1];
+  let accountId: string | undefined;
   let rest = body.slice(2);
   if (kinds.has(channel)) {
     kind = channel;
     channel = "";
     rest = body.slice(1);
   } else if (!kinds.has(kind) && body.length >= 4 && kinds.has(body[2])) {
+    accountId = normalizeAccountId(body[1]);
     kind = body[2];
     rest = body.slice(3);
   }
@@ -206,8 +209,8 @@ function resolveToolScopeContextFromSessionKey(sessionKey?: string | null): {
     return {};
   }
   return kind === "group" || kind === "channel"
-    ? { channel: channel.trim().toLowerCase(), groupId: scopeId }
-    : { channel: channel.trim().toLowerCase(), directId: scopeId };
+    ? { channel: channel.trim().toLowerCase(), accountId, groupId: scopeId }
+    : { channel: channel.trim().toLowerCase(), accountId, directId: scopeId };
 }
 
 type DirectToolPolicyConfig = {
@@ -455,6 +458,7 @@ export function resolveGroupToolPolicy(params: {
   const spawnedContext = resolveToolScopeContextFromSessionKey(params.spawnedBy);
   const groupId = params.groupId ?? sessionContext.groupId ?? spawnedContext.groupId;
   const channelRaw = params.messageProvider ?? sessionContext.channel ?? spawnedContext.channel;
+  const accountId = params.accountId ?? sessionContext.accountId ?? spawnedContext.accountId;
   const channel = normalizeMessageChannel(channelRaw);
   if (!channel) {
     return undefined;
@@ -466,7 +470,7 @@ export function resolveGroupToolPolicy(params: {
         config: params.config,
         channel,
         directId,
-        accountId: params.accountId,
+        accountId,
         senderId: params.senderId ?? directId,
         senderName: params.senderName,
         senderUsername: params.senderUsername,
@@ -489,7 +493,7 @@ export function resolveGroupToolPolicy(params: {
       groupId,
       groupChannel: params.groupChannel,
       groupSpace: params.groupSpace,
-      accountId: params.accountId,
+      accountId,
       senderId: params.senderId,
       senderName: params.senderName,
       senderUsername: params.senderUsername,
@@ -499,7 +503,7 @@ export function resolveGroupToolPolicy(params: {
       cfg: params.config,
       channel,
       groupId,
-      accountId: params.accountId,
+      accountId,
       senderId: params.senderId,
       senderName: params.senderName,
       senderUsername: params.senderUsername,

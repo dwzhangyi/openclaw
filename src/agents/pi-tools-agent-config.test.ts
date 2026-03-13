@@ -595,6 +595,39 @@ describe("Agent-specific tool filtering", () => {
     expect(ownerNames).toContain("exec");
   });
 
+  it("should use account-scoped DM policy from session key without explicit accountId", () => {
+    const cfg: OpenClawConfig = {
+      channels: {
+        feishu: {
+          dms: {
+            "*": {
+              tools: { allow: ["read"] },
+            },
+          },
+          accounts: {
+            ops: {
+              dms: {
+                "ou-owner": {
+                  tools: { allow: ["read", "exec"] },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const ownerTools = createOpenClawCodingTools({
+      config: cfg,
+      sessionKey: "agent:main:feishu:ops:direct:ou-owner",
+      workspaceDir: "/tmp/test-feishu-direct-account-from-session",
+      agentDir: "/tmp/agent-feishu-direct-account-from-session",
+    });
+    const ownerNames = ownerTools.map((t) => t.name);
+    expect(ownerNames).toContain("read");
+    expect(ownerNames).toContain("exec");
+  });
+
   it("should resolve per-peer direct session keys using messageProvider", () => {
     const cfg: OpenClawConfig = {
       channels: {
@@ -672,7 +705,6 @@ describe("Agent-specific tool filtering", () => {
     const ownerTools = createOpenClawCodingTools({
       config: cfg,
       sessionKey: "agent:main:feishu:ops:direct:ou-owner",
-      agentAccountId: "ops",
       workspaceDir: "/tmp/test-feishu-direct-account-empty-dms",
       agentDir: "/tmp/agent-feishu-direct-account-empty-dms",
     });
