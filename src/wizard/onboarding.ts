@@ -58,10 +58,18 @@ async function promptCliLocaleSelection(params: {
   }
 
   const localeRaw = await params.prompter.select({
-    message: "Language / 语言",
+    message: cliT("wizard.languageQuestion", process.env),
     options: [
-      { value: "en", label: "English", hint: "Default" },
-      { value: "zh-CN", label: "简体中文", hint: "推荐" },
+      {
+        value: "en",
+        label: cliT("wizard.languageOptionEnglish", process.env),
+        hint: cliT("wizard.languageOptionEnglishHint", process.env),
+      },
+      {
+        value: "zh-CN",
+        label: cliT("wizard.languageOptionZhCn", process.env),
+        hint: cliT("wizard.languageOptionZhCnHint", process.env),
+      },
     ],
     initialValue: langDetected,
   });
@@ -79,34 +87,10 @@ async function requireRiskAcknowledgement(params: {
   }
 
   await params.prompter.note(
-    [
-      "Security warning — please read.",
-      "",
-      "OpenClaw is a hobby project and still in beta. Expect sharp edges.",
-      "By default, OpenClaw is a personal agent: one trusted operator boundary.",
-      "This bot can read files and run actions if tools are enabled.",
-      "A bad prompt can trick it into doing unsafe things.",
-      "",
-      "OpenClaw is not a hostile multi-tenant boundary by default.",
-      "If multiple users can message one tool-enabled agent, they share that delegated tool authority.",
-      "",
-      "If you’re not comfortable with security hardening and access control, don’t run OpenClaw.",
-      "Ask someone experienced to help before enabling tools or exposing it to the internet.",
-      "",
-      "Recommended baseline:",
-      "- Pairing/allowlists + mention gating.",
-      "- Multi-user/shared inbox: split trust boundaries (separate gateway/credentials, ideally separate OS users/hosts).",
-      "- Sandbox + least-privilege tools.",
-      "- Shared inboxes: isolate DM sessions (`session.dmScope: per-channel-peer`) and keep tool access minimal.",
-      "- Keep secrets out of the agent’s reachable filesystem.",
-      "- Use the strongest available model for any bot with tools or untrusted inboxes.",
-      "",
-      "Run regularly:",
-      "openclaw security audit --deep",
-      "openclaw security audit --fix",
-      "",
-      "Must read: https://docs.openclaw.ai/gateway/security",
-    ].join("\n"),
+    cliT("wizard.securityWarningBody", process.env, {
+      auditDeepCommand: formatCliCommand("openclaw security audit --deep"),
+      auditFixCommand: formatCliCommand("openclaw security audit --fix"),
+    }),
     cliT("wizard.securityTitle", process.env),
   );
 
@@ -138,7 +122,7 @@ export async function runOnboardingWizard(
         [
           ...snapshot.issues.map((iss) => `- ${iss.path}: ${iss.message}`),
           "",
-          "Docs: https://docs.openclaw.ai/gateway/configuration",
+          cliT("wizard.docsConfigLine", process.env),
         ].join("\n"),
         cliT("wizard.configIssuesTitle", process.env),
       );
@@ -167,7 +151,8 @@ export async function runOnboardingWizard(
   };
   baseConfig = applySelectedLocale(baseConfig);
 
-  const t = (key: Parameters<typeof cliT>[0]) => cliT(key, process.env);
+  const t = (key: Parameters<typeof cliT>[0], vars?: Record<string, string | number>) =>
+    cliT(key, process.env, vars);
   onboardHelpers.printWizardHeader(runtime);
   await prompter.intro(t("wizard.onboardingTitle"));
   await requireRiskAcknowledgement({ opts, prompter });
@@ -183,7 +168,7 @@ export async function runOnboardingWizard(
     normalizedExplicitFlow !== "quickstart" &&
     normalizedExplicitFlow !== "advanced"
   ) {
-    runtime.error("Invalid --flow (use quickstart, manual, or advanced).");
+    runtime.error(t("wizard.errorInvalidFlow"));
     runtime.exit(1);
     return;
   }
@@ -298,54 +283,62 @@ export async function runOnboardingWizard(
   if (flow === "quickstart") {
     const formatBind = (value: "loopback" | "lan" | "auto" | "custom" | "tailnet") => {
       if (value === "loopback") {
-        return "Loopback (127.0.0.1)";
+        return t("wizard.quickstartBindLoopback");
       }
       if (value === "lan") {
-        return "LAN";
+        return t("wizard.quickstartBindLan");
       }
       if (value === "custom") {
-        return "Custom IP";
+        return t("wizard.quickstartBindCustom");
       }
       if (value === "tailnet") {
-        return "Tailnet (Tailscale IP)";
+        return t("wizard.quickstartBindTailnet");
       }
-      return "Auto";
+      return t("wizard.quickstartBindAuto");
     };
     const formatAuth = (value: GatewayAuthChoice) => {
       if (value === "token") {
-        return "Token (default)";
+        return t("wizard.quickstartAuthTokenDefault");
       }
-      return "Password";
+      return t("wizard.quickstartAuthPassword");
     };
     const formatTailscale = (value: "off" | "serve" | "funnel") => {
       if (value === "off") {
-        return "Off";
+        return t("wizard.quickstartTailscaleOff");
       }
       if (value === "serve") {
-        return "Serve";
+        return t("wizard.quickstartTailscaleServe");
       }
-      return "Funnel";
+      return t("wizard.quickstartTailscaleFunnel");
     };
     const quickstartLines = quickstartGateway.hasExisting
       ? [
-          "Keeping your current gateway settings:",
-          `Gateway port: ${quickstartGateway.port}`,
-          `Gateway bind: ${formatBind(quickstartGateway.bind)}`,
+          t("wizard.quickstartSummaryKeepExisting"),
+          t("wizard.quickstartGatewayPortLine", { port: quickstartGateway.port }),
+          t("wizard.quickstartGatewayBindLine", { bind: formatBind(quickstartGateway.bind) }),
           ...(quickstartGateway.bind === "custom" && quickstartGateway.customBindHost
-            ? [`Gateway custom IP: ${quickstartGateway.customBindHost}`]
+            ? [
+                t("wizard.quickstartGatewayCustomIpLine", {
+                  host: quickstartGateway.customBindHost,
+                }),
+              ]
             : []),
-          `Gateway auth: ${formatAuth(quickstartGateway.authMode)}`,
-          `Tailscale exposure: ${formatTailscale(quickstartGateway.tailscaleMode)}`,
-          "Direct to chat channels.",
+          t("wizard.quickstartGatewayAuthLine", {
+            auth: formatAuth(quickstartGateway.authMode),
+          }),
+          t("wizard.quickstartTailscaleExposureLine", {
+            tailscale: formatTailscale(quickstartGateway.tailscaleMode),
+          }),
+          t("wizard.quickstartDirectChatLine"),
         ]
       : [
-          `Gateway port: ${DEFAULT_GATEWAY_PORT}`,
-          "Gateway bind: Loopback (127.0.0.1)",
-          "Gateway auth: Token (default)",
-          "Tailscale exposure: Off",
-          "Direct to chat channels.",
+          t("wizard.quickstartGatewayPortLine", { port: DEFAULT_GATEWAY_PORT }),
+          t("wizard.quickstartDefaultGatewayBindLine"),
+          t("wizard.quickstartDefaultGatewayAuthLine"),
+          t("wizard.quickstartDefaultTailscaleLine"),
+          t("wizard.quickstartDirectChatLine"),
         ];
-    await prompter.note(quickstartLines.join("\n"), "QuickStart");
+    await prompter.note(quickstartLines.join("\n"), t("wizard.quickstartTitle"));
   }
 
   const localPort = resolveGatewayPort(baseConfig);
@@ -385,10 +378,10 @@ export async function runOnboardingWizard(
   } catch (error) {
     await prompter.note(
       [
-        "Could not resolve gateway.auth.password SecretRef for onboarding probe.",
+        t("wizard.gatewayAuthResolveProbeError"),
         error instanceof Error ? error.message : String(error),
       ].join("\n"),
-      "Gateway auth",
+      t("wizard.gatewayAuthTitle"),
     );
   }
 
